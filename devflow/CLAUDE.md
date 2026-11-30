@@ -33,7 +33,7 @@ A Claude Code plugin that ships the user's commit, handoff, and review workflows
 - Python scripts use the stdlib only. Tests use `unittest` and real git repos in a temp folder. Do not add mocks.
 - Hooks print a pointer, never a document. On any error they exit 0 with no output.
 - Skills never commit, push, post to GitHub, or edit `.gitignore` without the user's approval.
-- Do not edit the old skill sources in `~/tools/agent-skills/`. Remove only the links in `~/.agents/skills/`.
+- Do not edit the old skill sources. Remove only the links in `~/.agents/skills/`.
 
 ## Check your work
 
