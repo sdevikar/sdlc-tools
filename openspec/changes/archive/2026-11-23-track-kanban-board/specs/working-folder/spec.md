@@ -1,0 +1,24 @@
+## ADDED Requirements
+
+### Requirement: Tracked files in the working folder
+
+Git SHALL track `.devflow/kanban.yaml` and `.devflow/.gitignore`. Git SHALL ignore every other file in `.devflow/`.
+
+#### Scenario: Fresh setup
+
+- **WHEN** the user runs `/devflow:setup` in a project with no `.devflow/`
+- **THEN** `git check-ignore -q .devflow/kanban.yaml` exits 1 and `git check-ignore -q .devflow/handoffs/x.md` exits 0
+
+#### Scenario: Existing project
+
+- **WHEN** `.devflow/.gitignore` holds only `*` and the user runs setup again
+- **THEN** setup adds `!.gitignore` and `!kanban.yaml`, after the user approves the edit
+
+### Requirement: Commit rule
+
+The project rule SHALL tell the agent to commit `.devflow/kanban.yaml` when it changes and to commit no other file in `.devflow/`.
+
+#### Scenario: Board edited
+
+- **WHEN** the agent triages an idea into the board and the user asks for a commit
+- **THEN** the commit includes `.devflow/kanban.yaml` and no handoff or plan file
