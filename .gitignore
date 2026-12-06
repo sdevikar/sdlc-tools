@@ -5,7 +5,7 @@
 /docs/plans/
 /docs/research/
 /docs/reviews/
-.devflow/
 .claude/
+.devflow/
 .venv/
 __pycache__/
