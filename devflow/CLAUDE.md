@@ -1,38 +1,38 @@
 # devflow
 
-A Claude Code plugin that ships the user's commit, handoff, and review workflows. It wires existing skills together and adds no new review logic. Superpowers and the workflow skills ship only through this plugin.
+A Claude Code plugin that ships the user's project, commit, handoff, and review workflows. It wires existing skills together and adds no new review logic. Superpowers and the workflow skills ship only through this plugin.
 
 ## Where things are
 
 | Need | Path |
 |---|---|
-| Design record (source of truth) | `openspec/changes/<change>/` (proposal, design, specs, tasks) |
+| Design record (source of truth) | `../openspec/specs/` (current), `../openspec/changes/<change>/` (in progress) |
 | Working plan and plan review (gitignored) | `.devflow/plans/`, `.devflow/reviews/` |
 | Handoffs (gitignored) | `.devflow/handoffs/handoff_<slug>_<YYYYMMDD-HHMM>.md` |
-| Project rule source, copied by setup to `.claude/rules/devflow.md` | `references/devflow-rule.md` |
+| Workflow map, printed at session start | `references/workflow-map.md` |
 | Plugin manifest | `.claude-plugin/plugin.json` |
-| Marketplace (shared with kanban and mission-ctrl) | `../.claude-plugin/marketplace.json` |
+| Marketplace (shared with kanban) | `../.claude-plugin/marketplace.json` |
 | Skills | `skills/<name>/SKILL.md` |
 | Shared review loop | `references/review-loop.md` |
-| SessionStart hook and its script | `hooks/hooks.json`, `scripts/latest_handoff.py` |
+| Hooks and their scripts | `hooks/hooks.json`, `scripts/` |
 | Tests | `tests/` |
 
 ## How to work here
 
-- Implement one OpenSpec change at a time with `/opsx:apply`, in this order:
-  1. `add-plugin-scaffold-and-atomic-commits`
-  2. `add-handoff-and-pickup`
-  3. `add-review-workflows`
+- For each feature, write one OpenSpec change with `/opsx:propose`, build it with `/opsx:apply`, then run `/opsx:archive`.
 - Each change is one commit. The commit message is in the change's `tasks.md`.
+- OpenSpec lives at the repo root, `../openspec/`, tracked by git. The current specs are in `../openspec/specs/`.
 - If a spec and the code disagree, fix the spec first, then the code.
 - Read the latest Claude Code plugin docs before you change a manifest, hook, or skill frontmatter.
+- Before each commit that changes a hook, run a live check on the user's Claude Code version.
 
 ## Rules
 
 - Install only at local scope: `claude plugin install devflow@sdlc-tools --scope local`.
 - Python scripts use the stdlib only. Tests use `unittest` and real git repos in a temp folder. Do not add mocks.
-- Hooks print a pointer, never a document. On any error they exit 0 with no output.
+- SessionStart prints the map (40 lines at most), the roadmap digest, and a pointer. Other hooks print a pointer or one request, never a document. On any error they exit 0 with no output.
 - Skills never commit, push, post to GitHub, or edit `.gitignore` without the user's approval.
+- Project skills (`roadmap`, `triage`, `next`) recommend. They never block work.
 - Do not edit the old skill sources. Remove only the links in `~/.agents/skills/`.
 
 ## Check your work
