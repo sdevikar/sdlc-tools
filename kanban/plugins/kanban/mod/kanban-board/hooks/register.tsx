@@ -10,96 +10,43 @@ async function kanbanPath($: any): Promise<string> {
   return `${cwd}/${board}`
 }
 
-const collapsed = { plugin: 'kanban-board', key: 'collapsed' } as const
-const collapsedProjects = { plugin: 'kanban-board', key: 'collapsedProjects' } as const
-
-async function toggleCollapsed($: any) {
-  for (;;) {
-    const { value, version } = await $.state.get(collapsed)
-    try { await $.state.set(collapsed, !(value ?? false), { ifVersion: version }); return } catch { /* retry on version conflict */ }
-  }
-}
-
-async function toggleProjectCollapsed($: any, project: string) {
-  for (;;) {
-    const { value, version } = await $.state.get(collapsedProjects)
-    const list: string[] = value ?? []
-    const next = list.includes(project) ? list.filter(p => p !== project) : [...list, project]
-    try { await $.state.set(collapsedProjects, next, { ifVersion: version }); return } catch { /* retry */ }
-  }
-}
-
-function groupByProject(entries: Entry[]): Array<[string, Entry[]]> {
-  const byProject = new Map<string, Entry[]>()
-  const other: Entry[] = []
-  for (const e of entries) {
-    if (e.project) {
-      if (!byProject.has(e.project)) byProject.set(e.project, [])
-      byProject.get(e.project)!.push(e)
-    } else {
-      other.push(e)
-    }
-  }
-  const result: Array<[string, Entry[]]> = [...byProject.entries()]
-  if (other.length > 0) result.push(['Other', other])
-  return result
-}
+// A module variable, not $.state: the `kanban` plugin loads this module, so it cannot
+// write state owned by `kanban-board`. A reload expands the pane again.
+let isCollapsed = false
 
 // Display-only entry (pane rendering)
-type Entry = { id: string; summary: string; priority: number; lane: string; project?: string }
+type Entry = { id: string; summary: string; priority: number; lane: string }
 
 // Full entry (sync logic)
 type KanbanEntry = {
   id: string; title: string; lane: string; priority: number; specPath: string
   summary: string; status: string; createdAt: string; updatedAt: string
   archivedAt?: string; completedAt?: string; notes?: string
-  tags?: string[]; assignee?: string; githubIssue?: string; project?: string
+  tags?: string[]; assignee?: string; githubIssue?: string
 }
 type ArtifactStatus = { id: string; status: string }
 type ActiveChange = { name: string; artifacts: ArtifactStatus[] }
 type ArchivedChange = { name: string; dirName: string }
 
 function parseKanban(text: string): Entry[] {
-  const entries: Entry[] = []
-  let current: Partial<Entry> | null = null
-  for (const line of text.split('\n')) {
-    if (/^  - /.test(line)) {
-      if (current?.id) entries.push(current as Entry)
-      current = { priority: 99, summary: '' }
-      const inline = line.match(/^  - (\w+):\s*(.*)$/)
-      if (inline) {
-        const v = inline[2].trim().replace(/^"|"$/g, '')
-        if (inline[1] === 'id') current.id = v
-      }
-      continue
-    }
-    if (!current) continue
-    const m = line.match(/^    (\w+):\s*(.*)$/)
-    if (!m) continue
-    const [, key, val] = m
-    const v = val.trim().replace(/^"|"$/g, '')
-    if (key === 'id') current.id = v
-    else if (key === 'summary') current.summary = v
-    else if (key === 'priority') current.priority = Number(v) || 99
-    else if (key === 'lane') current.lane = v
-    else if (key === 'project') current.project = v
-  }
-  if (current?.id) entries.push(current as Entry)
-  return entries
+  return parseKanbanFull(text)
 }
 
 function parseKanbanFull(text: string): KanbanEntry[] {
   const entries: KanbanEntry[] = []
   let current: Partial<KanbanEntry> | null = null
   let inTags = false
+  // The yaml package wraps a long value onto deeper-indented lines; YAML joins them with a space.
+  let last: { key: string; raw: string } | null = null
   for (const line of text.split('\n')) {
     if (/^  - \w/.test(line)) {
       if (current?.id) entries.push(current as KanbanEntry)
       current = { priority: 99, summary: '', status: '' }
       inTags = false
+      last = null
       const inline = line.match(/^  - (\w+):\s*(.*)$/)
       if (inline) {
-        const v = inline[2].trim().replace(/^"|"$/g, '')
+        const v = inline[2].trim().replace(/^(["'])(.*)\1$/, '$2')
         if (inline[1] === 'id') current.id = v
       }
       continue
@@ -108,15 +55,21 @@ function parseKanbanFull(text: string): KanbanEntry[] {
     if (/^      - /.test(line)) {
       if (inTags) {
         if (!current.tags) current.tags = []
-        current.tags.push(line.slice(8).trim().replace(/^"|"$/g, ''))
+        current.tags.push(line.slice(8).trim().replace(/^(["'])(.*)\1$/, '$2'))
       }
       continue
     }
+    if (last && /^      \S/.test(line)) {
+      last.raw += ' ' + line.trim()
+      ;(current as any)[last.key] = last.raw.replace(/^(["'])(.*)\1$/, '$2')
+      continue
+    }
     const m = line.match(/^    (\w+):\s*(.*)$/)
-    if (!m) { inTags = false; continue }
+    if (!m) { inTags = false; last = null; continue }
     inTags = false
     const [, key, val] = m
-    const v = val.trim().replace(/^"|"$/g, '')
+    last = key === 'tags' ? null : { key, raw: val.trim() }
+    const v = val.trim().replace(/^(["'])(.*)\1$/, '$2')
     if (key === 'id') current.id = v
     else if (key === 'title') current.title = v
     else if (key === 'lane') current.lane = v
@@ -131,16 +84,10 @@ function parseKanbanFull(text: string): KanbanEntry[] {
     else if (key === 'notes') current.notes = v
     else if (key === 'assignee') current.assignee = v
     else if (key === 'githubIssue') current.githubIssue = v
-    else if (key === 'project') current.project = v
     else if (key === 'tags') { inTags = true; current.tags = [] }
   }
   if (current?.id) entries.push(current as KanbanEntry)
   return entries
-}
-
-function extractProject(id: string): string | undefined {
-  const m = id.match(/^(.+?)(?=-\d+-)/)
-  return m ? m[1] : undefined
 }
 
 // Inline sync functions (from libs/kanban-core/src/sync.ts)
@@ -164,6 +111,12 @@ function mapStatus(artifacts: ArtifactStatus[]): string {
   if (design === 'done') return 'design in progress'
   if (proposal === 'done') return 'proposal written'
   return 'no proposal'
+}
+
+// Same entry, ignoring updatedAt and key order.
+function sameEntry(a: KanbanEntry, b: KanbanEntry): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof KanbanEntry>
+  return [...keys].every(k => k === 'updatedAt' || JSON.stringify(a[k]) === JSON.stringify(b[k]))
 }
 
 function mergeSync(
@@ -191,8 +144,7 @@ function mergeSync(
     if (prev?.tags !== undefined) entry.tags = prev.tags
     if (prev?.assignee !== undefined) entry.assignee = prev.assignee
     if (prev?.githubIssue !== undefined) entry.githubIssue = prev.githubIssue
-    if (prev?.project) entry.project = prev.project
-    if (!entry.project) { const p = extractProject(a.name); if (p) entry.project = p }
+    if (prev && sameEntry(entry, prev)) entry.updatedAt = prev.updatedAt
     byId.set(a.name, entry)
   }
 
@@ -215,8 +167,7 @@ function mergeSync(
     if (prev?.tags !== undefined) entry.tags = prev.tags
     if (prev?.assignee !== undefined) entry.assignee = prev.assignee
     if (prev?.githubIssue !== undefined) entry.githubIssue = prev.githubIssue
-    if (prev?.project) entry.project = prev.project
-    if (!entry.project) { const p = extractProject(ar.name); if (p) entry.project = p }
+    if (prev && sameEntry(entry, prev)) entry.updatedAt = prev.updatedAt
     byId.set(ar.name, entry)
   }
 
@@ -255,7 +206,6 @@ function serialiseKanban(entries: KanbanEntry[]): string {
     }
     if (e.assignee) lines.push(`    assignee: ${yamlStr(e.assignee)}`)
     if (e.githubIssue) lines.push(`    githubIssue: ${yamlStr(e.githubIssue)}`)
-    if (e.project) lines.push(`    project: ${yamlStr(e.project)}`)
   }
   return lines.join('\n') + '\n'
 }
@@ -345,7 +295,7 @@ async function runKanbanSetup($: any): Promise<string> {
   try {
     const dirs = await $.fs.list(`${cwd}/openspec/changes/archive`)
     for (const d of dirs) {
-      if (d.kind !== 'directory') continue
+      if (d.kind !== 'dir') continue
       const m = d.name.match(/^\d{4}-\d{2}-\d{2}-(.+)$/)
       archived.push({ name: m ? m[1] : d.name, dirName: d.name })
     }
@@ -355,8 +305,7 @@ async function runKanbanSetup($: any): Promise<string> {
   let mode: 'init' | 'sync' = 'init'
   try { existing = parseKanbanFull(await $.fs.read(kbPath)); mode = 'sync' } catch { /* ok */ }
 
-  const existingIds = new Set(existing.map(e => e.id))
-  const existingMap = new Map(existing.map(e => [e.id, JSON.stringify(e)]))
+  const existingMap = new Map(existing.map(e => [e.id, e]))
 
   const merged = mergeSync(existing, active, archived)
   await $.fs.write(kbPath, serialiseKanban(merged))
@@ -364,8 +313,9 @@ async function runKanbanSetup($: any): Promise<string> {
 
   let changed = 0, added = 0
   for (const m of merged) {
-    if (!existingIds.has(m.id)) added++
-    else if (existingMap.get(m.id) !== JSON.stringify(m)) changed++
+    const prev = existingMap.get(m.id)
+    if (!prev) added++
+    else if (!sameEntry(prev, m)) changed++
   }
   const unchanged = merged.length - changed - added
 
@@ -410,7 +360,7 @@ async function checkChangesFolder($: any) {
   try {
     const entries = await $.fs.list(changesPath)
     folderNames = entries
-      .filter((e: any) => e.kind === 'directory' && e.name !== 'archive')
+      .filter((e: any) => e.kind === 'dir' && e.name !== 'archive')
       .map((e: any) => e.name as string)
   } catch {
     return
@@ -507,10 +457,6 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    let isCollapsed = false
-    try { isCollapsed = (await $.state.get(collapsed)).value ?? false } catch { /* not available in test context */ }
-    let collapsedProjectsList: string[] = []
-    try { collapsedProjectsList = (await $.state.get(collapsedProjects)).value ?? [] } catch { /* not available in test context */ }
 
     let entries: Entry[] = []
     try {
@@ -525,7 +471,6 @@ export const register: Register = on => {
     }
 
     const groups = groupAndSort(entries)
-    const hasProjects = entries.some(e => e.project)
 
     const renderEntry = (entry: Entry, lane: string) => (
       <Box key={entry.id} flexDirection="column"
@@ -544,8 +489,9 @@ export const register: Register = on => {
         <Text dimColor>x close · c collapse · ctrl+x tab focus</Text>
         <Box flexDirection="row" justifyContent="space-between" marginBottom={1}>
           <Button
+            key="collapse"
             hotkey="c"
-            onPress={() => toggleCollapsed($)}
+            onPress={() => { isCollapsed = !isCollapsed; $.ui.invalidate('ui.render') }}
           >
             {isCollapsed ? 'Expand' : 'Collapse'}
           </Button>
@@ -563,20 +509,7 @@ export const register: Register = on => {
             <Text bold color={LANE_COLORS[lane] ?? 'white'} inverse>
               {` ${lane.toUpperCase()} `}
             </Text>
-            {!isCollapsed && (hasProjects
-              ? groupByProject(groups[lane]).map(([proj, projEntries]) => {
-                  const isProjCollapsed = collapsedProjectsList.includes(proj)
-                  return (
-                    <Box key={proj} flexDirection="column" marginTop={1}>
-                      <Button onPress={() => toggleProjectCollapsed($, proj)}>
-                        {isProjCollapsed ? '▶' : '▼'} {proj}
-                      </Button>
-                      {!isProjCollapsed && projEntries.map(entry => renderEntry(entry, lane))}
-                    </Box>
-                  )
-                })
-              : groups[lane].map(entry => renderEntry(entry, lane))
-            )}
+            {!isCollapsed && groups[lane].map(entry => renderEntry(entry, lane))}
           </Box>
         ))}
       </Box>

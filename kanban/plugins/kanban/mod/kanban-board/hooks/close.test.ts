@@ -14,3 +14,15 @@ test('Close button reaches ui.close', async ($, on) => {
   expect(closes.length).toBe(1)
   expect((closes[0] as any).id).toBe('kanban-board')
 })
+
+test('Collapse button toggles to Expand', async ($, on) => {
+  on('session.cwd', async () => ({ value: '/proj' }))
+  on('fs.read', async () => ({ value: 'entries:\n  - id: a\n    lane: Not Started\n    priority: 1\n' }))
+  const pane = await $.ui.mount({
+    plugin: 'kanban-board', surface: 'terminal', component: 'Pane', requestId: 'kanban-board',
+    props: { title: 'Kanban', isFocused: false, bodyColumns: 60, placement: 'inline' } as any,
+  })
+  expect((await pane.find({ key: 'collapse' } as any))?.text).toBe('Collapse')
+  await pane.press({ key: 'collapse' } as any)
+  expect((await pane.find({ key: 'collapse' } as any))?.text).toBe('Expand')
+})

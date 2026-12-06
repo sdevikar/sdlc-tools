@@ -5,7 +5,6 @@ mod/**/.claude-plugin/types/
 plugins/**/.claude-plugin/types/
 
 # Dev-only analysis docs and old manifests — not part of the plugin deliverable
-internal-alignment-review-*
 docs/plans/
 plugin.yaml
 hooks/on-*.sh

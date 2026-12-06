@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { syncFromOpenSpec } from "../src/sync.js";
 
-const PROJECT = "~/kanban";
+const PROJECT = "/path/to/kanban";
 
 test("sync moves archived specs to Archived lane", async () => {
   const dir = await mkdtemp(join(tmpdir(), "kanban-"));

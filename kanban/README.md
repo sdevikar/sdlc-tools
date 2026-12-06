@@ -14,13 +14,23 @@ The plugin also installs as a **Claude Code mod** — a live kanban pane that do
 
 The board gives you a quick overview of current project status based on OpenSpec proposal statuses.
 
+The board can also hold ideas that have no OpenSpec change yet. `/devflow:triage` writes them with `status: idea`, `specPath: ""`, and a bin tag (`mvp`, `nice-to-have`, or `out-of-scope`). An `mvp` entry also gets a phase tag, such as `v1`. Sync keeps these entries. When a change with the same `id` appears, sync links it and keeps the entry's `tags` and `notes`.
+
+```mermaid
+flowchart LR
+    T["/devflow:triage"] -- "status: idea<br/>tags: [mvp, v1]" --> E["Entry in kanban.yaml"]
+    P["/opsx:propose &lt;id&gt;"] --> C["openspec/changes/&lt;id&gt;/"]
+    C -- "kanban sync" --> E
+    E --> NS["Not Started"] --> IP["In Progress"] --> AR["Archived"]
+```
+
 ## Features
 
 - **`kanban.yaml`** at project root — human-editable YAML with priority, status, lane, and metadata per entry.
 - **`kanban.html`** — a generated visual board from `/kanban-render`.
 - **Skills** — `/kanban-view`, `/kanban-sync`, `/kanban-render`, `/kanban-init`, plus OpenSpec skills (`/openspec-propose`, `/openspec-apply-change`, `/openspec-archive-change`, `/openspec-explore`, `/openspec-sync-specs`).
 - **Auto-sync** — the pane refreshes when `kanban.yaml` changes, when new proposals appear, and after kanban commands.
-- **Setup dialog** — `/kanban:kanban-setup` calls the mod tool `kanban_board_setup`. It opens a Yes/No dialog to create or sync `kanban.yaml`. The first call shows one permission prompt.
+- **Setup tool** — `/kanban:kanban-setup` calls the mod tool `kanban_board_setup`. It creates or syncs the board file without a dialog. The first call shows one permission prompt.
 
 ## Installation (Claude Code)
 

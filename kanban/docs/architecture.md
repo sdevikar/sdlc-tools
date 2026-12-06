@@ -13,10 +13,13 @@ skills/                       ← canonical skill definitions
   kanban-view/                    render board inline (no LLM call)
   openspec-*/                     OpenSpec lifecycle skills
 mod/kanban-board/             ← Claude Code mod source
-  hooks/register.tsx              pane UI, auto-sync hooks, setup dialog tool
+  hooks/register.tsx              pane UI, auto-sync hooks, setup tool
   hooks/hooks.json                hook module reference
-  types/index.d.ts                $.state contract
 .opencode/                    OpenCode V2 commands and skills
+.cursor/rules/                Cursor rules adapter
+.windsurf/rules/              Windsurf rules adapter
+.kiro/steering/               Kiro steering adapter
+.clinerules/                  Codex adapter
 AGENTS.md                     universal fallback
 ```
 

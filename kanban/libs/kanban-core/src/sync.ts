@@ -16,11 +16,6 @@ export interface SyncArchivedChange {
   lastModified?: string;
 }
 
-export function extractProject(changeId: string): string | undefined {
-  const m = changeId.match(/^(.+?)(?=-\d+-)/)
-  return m ? m[1] : undefined
-}
-
 function artifactStatus(artifacts: { id: string; status: string }[], id: string): string {
   return artifacts.find((a) => a.id === id)?.status ?? "blocked";
 }
@@ -41,6 +36,12 @@ export function mapStatus(active: SyncActiveChange): string {
   if (design === "done") return "design in progress";
   if (proposal === "done") return "proposal written";
   return "no proposal";
+}
+
+// Same entry, ignoring updatedAt and key order.
+export function sameEntry(a: KanbanEntry, b: KanbanEntry): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof KanbanEntry>;
+  return [...keys].every((k) => k === "updatedAt" || JSON.stringify(a[k]) === JSON.stringify(b[k]));
 }
 
 export function mergeSync(
@@ -70,11 +71,7 @@ export function mergeSync(
       if (prev.tags !== undefined) entry.tags = prev.tags;
       if (prev.assignee !== undefined) entry.assignee = prev.assignee;
       if (prev.githubIssue !== undefined) entry.githubIssue = prev.githubIssue;
-      if (prev.project) entry.project = prev.project;
-    }
-    if (!entry.project) {
-      const derived = extractProject(a.name);
-      if (derived) entry.project = derived;
+      if (!a.lastModified && sameEntry(entry, prev)) entry.updatedAt = prev.updatedAt;
     }
     byId.set(a.name, entry);
   }
@@ -100,11 +97,7 @@ export function mergeSync(
       if (prev.tags !== undefined) entry.tags = prev.tags;
       if (prev.assignee !== undefined) entry.assignee = prev.assignee;
       if (prev.githubIssue !== undefined) entry.githubIssue = prev.githubIssue;
-      if (prev.project) entry.project = prev.project;
-    }
-    if (!entry.project) {
-      const derived = extractProject(ar.name);
-      if (derived) entry.project = derived;
+      if (!ar.lastModified && sameEntry(entry, prev)) entry.updatedAt = prev.updatedAt;
     }
     byId.set(ar.name, entry);
   }
@@ -158,12 +151,9 @@ export async function applyArchives(cwd: string, kanbanPath: string): Promise<vo
       if (prev.tags !== undefined) entry.tags = prev.tags;
       if (prev.assignee !== undefined) entry.assignee = prev.assignee;
       if (prev.githubIssue !== undefined) entry.githubIssue = prev.githubIssue;
-      if (prev.project) entry.project = prev.project;
       const idx = entries.findIndex((e) => e.id === ar.name);
       entries[idx] = entry;
     } else {
-      const proj = extractProject(ar.name);
-      if (proj) entry.project = proj;
       entries.push(entry);
     }
   }
@@ -218,8 +208,6 @@ export async function applyNewChanges(cwd: string, kanbanPath: string): Promise<
       createdAt: d,
       updatedAt: d,
     };
-    const proj = extractProject(folder);
-    if (proj) newEntry.project = proj;
     toAdd.push(newEntry);
   }
 
