@@ -1,0 +1,17 @@
+{
+  "name": "annotate",
+  "version": "0.1.0",
+  "description": "Read a plan as rendered markdown, note selected passages, and send the notes to Claude.",
+  "author": {
+    "name": "Swapnil Devikar"
+  },
+  "userConfig": {
+    "viewer": {
+      "type": "string",
+      "title": "Viewer",
+      "description": "tmux-textual: a Textual app in a tmux popup (needs tmux and uv). pane: a pane inside Claude Code.",
+      "options": ["tmux-textual", "pane"],
+      "default": "tmux-textual"
+    }
+  }
+}
