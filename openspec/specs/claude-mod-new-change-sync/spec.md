@@ -10,8 +10,12 @@ Keeps the kanban board current by detecting new OpenSpec changes that have a wri
 The mod SHALL check `openspec/changes/` mtime on the same 5-second timer used by kanban-24.
 
 #### Scenario: Timer fires, changes folder mtime unchanged and no skipped folders pending
-- **WHEN** 5 seconds elapse, the changes folder mtime is unchanged, and no folders are in the skipped set
+- **WHEN** 5 seconds elapse, the changes folder mtime is unchanged, no `tasks.md` mtime changed, and no folders are in the skipped set
 - **THEN** the mod takes no action for new-change-sync
+
+#### Scenario: Timer fires, a tasks.md mtime changed
+- **WHEN** the mtime of any `openspec/changes/<name>/tasks.md` differs from its stored baseline, for example after a task is ticked
+- **THEN** the mod updates that baseline and runs a full sync, so the card's lane and status follow the ticks within one tick
 
 #### Scenario: Timer fires, changes folder mtime changed
 - **WHEN** the changes folder mtime differs from the stored baseline

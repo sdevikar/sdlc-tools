@@ -10,6 +10,29 @@ The system SHALL provide `syncFromOpenSpec(openspecPath, kanbanPath)` that reads
 - **WHEN** an OpenSpec change has no kanban entry
 - **THEN** sync adds it with mapped lane and default priority 99
 
+### Requirement: Lane and status follow ticked tasks
+On every sync, the lane and status of an active change SHALL come from the ticked task counts that `openspec list --json` reports (`completedTasks`, `totalTasks`). A lane that a person set to `Blocked` SHALL stay. The mod's inline copy of the sync SHALL follow the same rule.
+
+#### Scenario: No task ticked
+- **WHEN** a change has 0 of 8 tasks ticked
+- **THEN** its lane is `Not Started` and its status is `0/8 tasks`, even if the lane was `In Progress` before
+
+#### Scenario: Some tasks ticked
+- **WHEN** a change has 6 of 8 tasks ticked
+- **THEN** its lane is `In Progress` and its status is `6/8 tasks`
+
+#### Scenario: All tasks ticked
+- **WHEN** a change has 4 of 4 tasks ticked and is not archived
+- **THEN** its lane is `In Progress` and its status is `tasks done`
+
+#### Scenario: Blocked by a person
+- **WHEN** a card has lane `Blocked` and its change has 1 of 4 tasks ticked
+- **THEN** its lane stays `Blocked` and its status is `1/4 tasks`
+
+#### Scenario: No tasks file
+- **WHEN** a change has no tasks
+- **THEN** its lane is `Not Started` and its status comes from the artifacts, for example `proposal written`
+
 ### Requirement: kanban-core provides a runnable CLI entry point
 The package SHALL expose a `kanban-sync` bin that calls `syncFromOpenSpec` for the current project and exits non-zero on failure.
 

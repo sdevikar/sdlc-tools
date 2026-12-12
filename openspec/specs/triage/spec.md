@@ -19,6 +19,24 @@ The skill SHALL write the idea to `.devflow/kanban.yaml` under `entries:`, with 
 - **WHEN** the user confirms `mvp` in the second phase of the roadmap
 - **THEN** the entry has `priority: 2`
 
+### Requirement: Existing card with no tags
+
+When the board has an entry for the idea with no bin or phase tag, for example a card the kanban sync made from an OpenSpec change, the skill SHALL add the confirmed tags and the reason to that entry. It SHALL keep the entry's other fields and SHALL NOT add a second entry.
+
+#### Scenario: Card from an OpenSpec change
+
+- **WHEN** the board has `checkout-retry` with no tags and the user confirms `mvp` in `v1`
+- **THEN** `checkout-retry` has the tags `mvp` and `v1`, and the board has one `checkout-retry` entry
+
+### Requirement: Proposal name
+
+After an `mvp` triage in a project with `openspec/`, the skill SHALL offer `/opsx:propose <id>` with the entry `id` as the change name, so the kanban sync keeps the card's tags.
+
+#### Scenario: Offer a proposal
+
+- **WHEN** the user confirms `mvp` for `checkout-retry` and `openspec/` exists
+- **THEN** the reply offers `/opsx:propose checkout-retry`
+
 ### Requirement: Off-goal idea
 
 When no line of a roadmap phase needs an idea, the skill SHALL propose `nice-to-have` at most. When a Constraints line of the roadmap rules the idea out, the skill SHALL propose `out-of-scope`.

@@ -65,3 +65,21 @@ The digest SHALL print the Goal and Constraints bodies of `.devflow/ROADMAP.md`,
 
 - **WHEN** the roadmap has phases `v1: Core` and `v2: Polish`
 - **THEN** the digest holds the Goal, the Constraints, and the line `Phases: v1: Core, v2: Polish.`, and no phase bullets
+
+### Requirement: Phase status at session start
+
+When the board exists (`KANBAN_BOARD` relative to the git root, else `.devflow/kanban.yaml`), the digest SHALL print one line for each roadmap phase after the `Phases:` line, built from the board's phase tags and lanes. Each card SHALL count once, in the first roadmap phase among its tags. Done SHALL mean the Done or Archived lane.
+
+#### Scenario: Board with progress
+
+- **WHEN** `v1` has three cards (one Archived, one In Progress with status `6/8 tasks`) and `v2` has one card
+- **THEN** the digest holds `v1: 1/3 done, 1 in progress (some 6/8 tasks)` and `v2: 0/1 done`
+
+### Requirement: Untagged cards at session start
+
+After the phase lines, the digest SHALL name each board card that has no bin tag, or that is `mvp` with no phase tag. It SHALL tell the agent to offer `devflow:triage` for each and to write the tags to the existing card.
+
+#### Scenario: Cards with no tags
+
+- **WHEN** one card has no tags and one `mvp` card has no phase tag
+- **THEN** the digest has one line that names both cards and `devflow:triage`
