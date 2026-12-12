@@ -10,8 +10,20 @@ test("mergeSync preserves priority and notes", () => {
   const merged = mergeSync(existing, active, []);
   assert.equal(merged[0].priority, 2);
   assert.equal(merged[0].notes, "keep");
-  assert.equal(merged[0].lane, "In Progress");
+  assert.equal(merged[0].lane, "Not Started");
   assert.equal(merged[0].status, "design in progress");
+});
+
+test("mergeSync sets lane and status from ticked tasks and keeps Blocked", () => {
+  const card = (id: string, lane: string) => ({ id, title: id, lane, priority: 1, specPath: "x", summary: "s", status: "old", createdAt: "2026-10-01", updatedAt: "2026-10-01" }) as any;
+  const change = (name: string, completedTasks: number, totalTasks: number) => ({ name, lastModified: "2026-10-02T00:00:00Z", artifacts: [], completedTasks, totalTasks });
+  const merged = mergeSync([card("none", "In Progress"), card("stuck", "Blocked")],
+    [change("none", 0, 8), change("some", 6, 8), change("all", 4, 4), change("stuck", 1, 4)], []);
+  const got = Object.fromEntries(merged.map((e) => [e.id, [e.lane, e.status]]));
+  assert.deepEqual(got, {
+    none: ["Not Started", "0/8 tasks"], some: ["In Progress", "6/8 tasks"],
+    all: ["In Progress", "tasks done"], stuck: ["Blocked", "1/4 tasks"],
+  });
 });
 
 test("mergeSync moves archived", () => {

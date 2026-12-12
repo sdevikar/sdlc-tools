@@ -15,7 +15,7 @@ async function kanbanPath($: any): Promise<string> {
 let isCollapsed = false
 
 // Display-only entry (pane rendering)
-type Entry = { id: string; summary: string; priority: number; lane: string }
+type Entry = { id: string; summary: string; priority: number; lane: string; status: string }
 
 // Full entry (sync logic)
 type KanbanEntry = {
@@ -25,7 +25,7 @@ type KanbanEntry = {
   tags?: string[]; assignee?: string; githubIssue?: string
 }
 type ArtifactStatus = { id: string; status: string }
-type ActiveChange = { name: string; artifacts: ArtifactStatus[] }
+type ActiveChange = { name: string; artifacts: ArtifactStatus[]; completedTasks?: number; totalTasks?: number }
 type ArchivedChange = { name: string; dirName: string }
 
 function parseKanban(text: string): Entry[] {
@@ -95,18 +95,18 @@ function artifactSt(artifacts: ArtifactStatus[], id: string): string {
   return artifacts.find(a => a.id === id)?.status ?? 'blocked'
 }
 
-function mapLane(artifacts: ArtifactStatus[]): string {
-  const tasks = artifactSt(artifacts, 'tasks')
-  const design = artifactSt(artifacts, 'design')
-  if (tasks === 'done' || tasks === 'ready') return 'In Progress'
-  if (design === 'done') return 'In Progress'
-  return 'Not Started'
+// The lane follows the ticked tasks; only a person sets Blocked, and sync keeps it.
+function mapLane(a: ActiveChange, prevLane?: string): string {
+  if (prevLane === 'Blocked') return prevLane
+  return (a.completedTasks ?? 0) > 0 ? 'In Progress' : 'Not Started'
 }
 
-function mapStatus(artifacts: ArtifactStatus[]): string {
-  const tasks = artifactSt(artifacts, 'tasks')
-  const design = artifactSt(artifacts, 'design')
-  const proposal = artifactSt(artifacts, 'proposal')
+function mapStatus(a: ActiveChange): string {
+  const done = a.completedTasks ?? 0, total = a.totalTasks ?? 0
+  if (total > 0) return done === total ? 'tasks done' : `${done}/${total} tasks`
+  const tasks = artifactSt(a.artifacts, 'tasks')
+  const design = artifactSt(a.artifacts, 'design')
+  const proposal = artifactSt(a.artifacts, 'proposal')
   if (tasks === 'done') return 'tasks ready'
   if (design === 'done') return 'design in progress'
   if (proposal === 'done') return 'proposal written'
@@ -132,11 +132,11 @@ function mergeSync(
     const entry: KanbanEntry = {
       id: a.name,
       title: prev?.title ?? a.name,
-      lane: prev ? prev.lane : mapLane(a.artifacts),
+      lane: mapLane(a, prev?.lane),
       priority: prev?.priority ?? 99,
       specPath: `openspec/changes/${a.name}/`,
       summary: prev?.summary ?? '',
-      status: mapStatus(a.artifacts),
+      status: mapStatus(a),
       createdAt: prev?.createdAt ?? d(),
       updatedAt: d(),
     }
@@ -245,7 +245,7 @@ function renderInline(entries: Entry[]): string {
   for (let i = 0; i < maxRows; i++) {
     const cells = LANES.map(lane => {
       const e = groups[lane][i]
-      return e ? `${e.id}<br>${e.summary || '—'}` : ''
+      return e ? `${e.id}${e.status ? ` (${e.status})` : ''}<br>${e.summary || '—'}` : ''
     })
     rows.push(`| ${cells.join(' | ')} |`)
   }
@@ -271,7 +271,7 @@ async function runKanbanSetup($: any): Promise<string> {
     return `error: openspec list failed — ${listResult.stderr.trim() || 'unknown error'}`
   }
 
-  let listData: { changes: { name: string }[] }
+  let listData: { changes: { name: string; completedTasks?: number; totalTasks?: number }[] }
   try { listData = JSON.parse(listResult.stdout) }
   catch {
     return 'error: could not parse openspec list output'
@@ -286,7 +286,7 @@ async function runKanbanSetup($: any): Promise<string> {
     if (st.exitCode === 0) {
       try {
         const parsed = JSON.parse(st.stdout) as { artifacts: ArtifactStatus[] }
-        active.push({ name: c.name, artifacts: parsed.artifacts ?? [] })
+        active.push({ name: c.name, artifacts: parsed.artifacts ?? [], completedTasks: c.completedTasks, totalTasks: c.totalTasks })
       } catch { /* skip */ }
     }
   }
@@ -327,6 +327,19 @@ async function runKanbanSetup($: any): Promise<string> {
 let archiveMtime = 0
 let changesMtime = 0
 const skippedFolders = new Set<string>()
+// Ticking a task edits tasks.md but leaves the folder mtime alone, so watch each file.
+const tasksMtimes = new Map<string, number>()
+
+async function tasksChanged($: any, changesPath: string, names: string[]): Promise<boolean> {
+  let changed = false
+  for (const name of names) {
+    try {
+      const { mtimeMs } = await $.fs.stat(`${changesPath}/${name}/tasks.md`)
+      if (tasksMtimes.get(name) !== mtimeMs) { tasksMtimes.set(name, mtimeMs); changed = true }
+    } catch { /* no tasks.md yet */ }
+  }
+  return changed
+}
 
 async function checkArchiveFolder($: any) {
   const cwd = await $.session.cwd()
@@ -348,9 +361,10 @@ async function checkArchiveFolder($: any) {
 async function checkChangesFolder($: any) {
   const cwd = await $.session.cwd()
   const changesPath = `${cwd}/openspec/changes`
+  let folderChanged = false
   try {
     const stat = await $.fs.stat(changesPath)
-    if (stat.mtimeMs === changesMtime && skippedFolders.size === 0) return
+    folderChanged = stat.mtimeMs !== changesMtime
     changesMtime = stat.mtimeMs
   } catch {
     return
@@ -366,6 +380,9 @@ async function checkChangesFolder($: any) {
     return
   }
 
+  let needsSync = await tasksChanged($, changesPath, folderNames)
+  if (!needsSync && !folderChanged && skippedFolders.size === 0) return
+
   let kbEntries: Entry[] = []
   try {
     const text = await $.fs.read(await kanbanPath($))
@@ -373,20 +390,19 @@ async function checkChangesFolder($: any) {
   } catch { /* ok */ }
 
   const existingIds = new Set(kbEntries.map(e => e.id))
-  let hasMissing = false
 
   for (const name of folderNames) {
     if (existingIds.has(name)) { skippedFolders.delete(name); continue }
     try {
       await $.fs.stat(`${changesPath}/${name}/proposal.md`)
       skippedFolders.delete(name)
-      hasMissing = true
+      needsSync = true
     } catch {
       skippedFolders.add(name)
     }
   }
 
-  if (!hasMissing) return
+  if (!needsSync) return
 
   const syncResult = await runKanbanSetup($)
   if (syncResult.startsWith('error:')) {
@@ -423,17 +439,13 @@ export const register: Register = on => {
       description: 'Create or sync kanban.yaml for this project. Silent — no dialog. Returns a status line, "convert-needed" (kanban.yaml exists but uses an unrecognized format), or "error: <reason>".',
       inputSchema: { type: 'object' },
     })).tool
-    await $.command.register({
-      name: 'kanban-view',
-      description: 'Open the kanban board pane (or print inline in non-fullscreen)',
-    })
     $.clock.every(5000, async () => { await checkArchiveFolder($); await checkChangesFolder($) })
     await checkArchiveFolder($)
     await checkChangesFolder($)
     return next(e)
   })
 
-  on('command.run', { command: 'kanban-view' }, async ($, e) => {
+  on('command.run', { command: 'kanban:kanban-view' }, async ($, e) => {
     const opened = await $.ui.open({ id: PANE, title: 'Kanban', closeOnEscape: true, focus: true })
     if (!opened.isPlaced) {
       const text = await $.fs.read(await kanbanPath($))
@@ -479,6 +491,7 @@ export const register: Register = on => {
         <Box flexDirection="row" gap={1}>
           <Text bold color={TEXT_COLORS[lane] ?? 'white'}>{entry.id}</Text>
           <Text dimColor={!TEXT_COLORS[lane]}>[{entry.priority}]</Text>
+          {entry.status ? <Text color={TEXT_COLORS[lane]} dimColor={!TEXT_COLORS[lane]}>{entry.status}</Text> : null}
         </Box>
         {entry.summary ? <Text color={TEXT_COLORS[lane] ?? 'white'} dimColor={!TEXT_COLORS[lane]}>{entry.summary}</Text> : null}
       </Box>

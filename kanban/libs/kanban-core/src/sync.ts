@@ -8,6 +8,8 @@ export interface SyncActiveChange {
   name: string;
   lastModified: string;
   artifacts: { id: string; status: string }[];
+  completedTasks?: number;
+  totalTasks?: number;
 }
 
 export interface SyncArchivedChange {
@@ -20,15 +22,15 @@ function artifactStatus(artifacts: { id: string; status: string }[], id: string)
   return artifacts.find((a) => a.id === id)?.status ?? "blocked";
 }
 
-export function mapLane(active: SyncActiveChange): string {
-  const tasks = artifactStatus(active.artifacts, "tasks");
-  const design = artifactStatus(active.artifacts, "design");
-  if (tasks === "done" || tasks === "ready") return "In Progress";
-  if (design === "done") return "In Progress";
-  return "Not Started";
+// The lane follows the ticked tasks; only a person sets Blocked, and sync keeps it.
+export function mapLane(active: SyncActiveChange, prevLane?: string): string {
+  if (prevLane === "Blocked") return prevLane;
+  return (active.completedTasks ?? 0) > 0 ? "In Progress" : "Not Started";
 }
 
 export function mapStatus(active: SyncActiveChange): string {
+  const done = active.completedTasks ?? 0, total = active.totalTasks ?? 0;
+  if (total > 0) return done === total ? "tasks done" : `${done}/${total} tasks`;
   const tasks = artifactStatus(active.artifacts, "tasks");
   const design = artifactStatus(active.artifacts, "design");
   const proposal = artifactStatus(active.artifacts, "proposal");
@@ -54,7 +56,7 @@ export function mergeSync(
 
   for (const a of active) {
     const prev = byId.get(a.name);
-    const lane = prev ? prev.lane : mapLane(a);
+    const lane = mapLane(a, prev?.lane);
     const entry: KanbanEntry = {
       id: a.name,
       title: prev?.title ?? a.name,
@@ -221,11 +223,13 @@ export async function syncFromOpenSpec(
 ): Promise<void> {
   const run = runner ?? ((cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8" }));
   const listRaw = run("openspec", ["list", "--json"], openspecPath);
-  const list = JSON.parse(listRaw) as { changes: { name: string; lastModified: string }[] };
+  const list = JSON.parse(listRaw) as {
+    changes: { name: string; lastModified: string; completedTasks?: number; totalTasks?: number }[];
+  };
   const active: SyncActiveChange[] = list.changes.map((c) => {
     const statusRaw = run("openspec", ["status", "--change", c.name, "--json"], openspecPath);
     const st = JSON.parse(statusRaw) as { artifacts: { id: string; status: string }[] };
-    return { name: c.name, lastModified: c.lastModified, artifacts: st.artifacts ?? [] };
+    return { ...c, artifacts: st.artifacts ?? [] };
   });
 
   const archiveDir = join(openspecPath, "openspec", "changes", "archive");

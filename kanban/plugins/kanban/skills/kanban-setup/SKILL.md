@@ -29,22 +29,25 @@ If the tool is not available, continue to steps 4 and 5 to scan and write kanban
 
 **4. Scan changes**
 
-Collect active changes from `openspec/changes/` (exclude the `archive/` subdirectory). Collect archived changes from `openspec/changes/archive/`. For each change, call `openspec status --change "<name>" --json` to get artifact readiness.
+Run `openspec list --json` to get each active change with its `completedTasks` and `totalTasks`. Collect archived changes from `openspec/changes/archive/`. For each active change with no tasks, call `openspec status --change "<name>" --json` to get artifact readiness.
 
 **5. Assign lanes and write the board file**
 
-| Artifact state | Lane | Status |
+| State | Lane | Status |
 |---|---|---|
-| tasks = done or ready | In Progress | tasks ready |
-| design = done | In Progress | design in progress |
-| proposal = done | Not Started | proposal written |
-| anything else | Not Started | no proposal |
 | Found in archive directory | Archived | archived |
+| The card's lane is `Blocked` | Blocked | as the rows below |
+| All tasks ticked | In Progress | tasks done |
+| Some tasks ticked, for example 6 of 8 | In Progress | 6/8 tasks |
+| 0 tasks ticked, for example 0 of 8 | Not Started | 0/8 tasks |
+| No tasks; design = done | Not Started | design in progress |
+| No tasks; proposal = done | Not Started | proposal written |
+| anything else | Not Started | no proposal |
 
 Use `$KANBAN_BOARD` relative to the project root as the board file path if that variable is set; otherwise use `kanban.yaml` at the project root. Call this path BOARD_PATH.
 
 - **Init mode** (BOARD_PATH does not exist): create the file with all scanned entries. Use default priority 5.
-- **Sync mode** (BOARD_PATH exists): for new changes, add an entry. For existing changes, update `lane` and `status` only. Preserve these fields as the user set them: `priority`, `notes`, `tags`, `assignee`, `githubIssue`. Do not move a lane the user moved manually unless the change is now archived.
+- **Sync mode** (BOARD_PATH exists): for new changes, add an entry. For existing changes, update `lane` and `status` only, from the table. Preserve these fields as the user set them: `priority`, `notes`, `tags`, `assignee`, `githubIssue`. Keep a `Blocked` lane unless the change is now archived.
 
 **6. Report**
 
