@@ -23,7 +23,9 @@ that triage needs a finish line, and offer `/devflow:roadmap`. Stop there.
 
 Read the board at the path in the `KANBAN_BOARD` environment variable, else
 `.devflow/kanban.yaml`. If an entry already covers the idea, show it and ask
-if the user wants to change it.
+if the user wants to change it. An entry with no bin or phase tag, such as a
+card the kanban sync made from an OpenSpec change, is not triaged yet. Triage
+it, and in Step 3 add the tags to that entry.
 
 ## Step 2 — Propose a bin and a phase
 
@@ -44,7 +46,9 @@ the roadmap first with `/devflow:roadmap`.
 
 ## Step 3 — Write the entry
 
-After the user confirms, add one entry to the board. If the board file is
+After the user confirms, add one entry to the board. If an entry for the idea
+already exists, add the `tags` and `notes` to it instead, and keep its other
+fields. Do not create a second entry. If the board file is
 missing, create it with `entries:` as the top key. Keep every other entry as
 it is. Use this form, with tags as a block list, because the kanban pane
 parses only that form:
@@ -68,7 +72,9 @@ parses only that form:
 ## Step 4 — Report
 
 Say the bin, the phase, and the board path in one line. If the bin is `mvp` and
-`openspec/` exists, offer `/opsx:propose <id>`.
+`openspec/` exists, offer `/opsx:propose <id>`. Use the entry `id` as the
+change name. The kanban sync matches a change to a card by that name, so the
+card keeps its tags.
 
 ## Constraints
 

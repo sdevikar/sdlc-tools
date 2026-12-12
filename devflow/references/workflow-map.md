@@ -22,10 +22,10 @@ Keep working files in `<worktree_root>/.devflow/`, not in `docs/`. Git tracks on
 | The user brings a new idea or feature request | `devflow:triage`, before any design work |
 | The user asks what to do next, or an item is done | `devflow:next` |
 | Design a feature or a change in behavior | `superpowers:brainstorming`, then `superpowers:writing-plans` |
-| `openspec/` exists, or `CLAUDE.md` names OpenSpec | `/opsx:propose`, `/opsx:apply`, `/opsx:archive`, then `kanban:kanban-sync` |
+| `openspec/` exists, or `CLAUDE.md` names OpenSpec | `devflow:triage` first, then `/opsx:propose <card id>` with the card `id` as the change name, `/opsx:apply`, `/opsx:archive`, then `kanban:kanban-sync` |
 | Write code | `devflow:atomic-commits`, with `ponytail` for the smallest change |
 | A bug, a test failure, or unexpected behavior | `superpowers:systematic-debugging` |
-| Before any reply that asks the user to decide, confirm, or answer | `devflow:answer-with-context` |
+| Before any reply that asks the user to decide, confirm, or answer, including a status report that ends with a decision or question (bad: "Decision for you: do you want X?" alone; good: report, then a brief with What this is, Ask, Recommendation) | `devflow:answer-with-context` |
 | Revise a plan, spec, design, proposal, or README | `devflow:rewriting-documents` |
 | Before a push | `devflow:self-review` |
 | Reviewer comments on a PR | `devflow:address-pr-comments` |

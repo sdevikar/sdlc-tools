@@ -95,7 +95,7 @@ Run setup again after a plugin update, and once in each new git worktree.
 | `triage` | Project | Propose a bin for a new idea and add it to the board |
 | `next` | Project | Recommend one next item and a runner-up |
 | `atomic-commits` | Commit | Plan, approve, commit, and review, one unit at a time |
-| `answer-with-context` | — | Put the ask, the pick, and the full context in one reply, in a fixed order |
+| `answer-with-context` | — | Put what it is, the ask, the pick, and the full context in one reply, in a fixed order. A Stop hook blocks once when a reply asks for a decision without a brief |
 | `rewriting-documents` | — | Write a revised document as a fresh, self-contained version with no history |
 | `handoff` | Session | Write or update this session's handoff |
 | `pickup` | Session | Restore from the latest handoff |
@@ -261,11 +261,11 @@ flowchart TD
     MVP -. "openspec/ exists" .-> OP["Offer /opsx:propose &lt;id&gt;"]
 ```
 
-The entry `id` is kebab-case, so it can become the OpenSpec change name. When that change appears, kanban sync keeps the entry's tags and notes. Triage never refuses or delays work on an idea because of its bin.
+Run triage before `/opsx:propose`. The entry `id` is kebab-case, so it can become the OpenSpec change name. If a card has no bin or phase tag, triage adds the tags to that card and creates no second card. When that change appears, kanban sync keeps the entry's tags and notes. Triage never refuses or delays work on an idea because of its bin.
 
 ### Next
 
-`/devflow:next` reads the roadmap, the board, the open handoffs, the open OpenSpec changes, and git. The current phase is the first phase with an open `mvp` item. It gives one item, the phase line it moves, and one runner-up.
+`/devflow:next` reads the roadmap, the board, the open handoffs, the open OpenSpec changes, and git. The current phase is the first phase with an open `mvp` item. It gives one item, the phase line it moves, and one runner-up. It starts with one status line per phase, such as `v1: 0/6 done, 1 in progress (checkout-retry 6/8 tasks)`, built from the board's phase tags and lanes. Session start prints the same lines and names each card with no bin or phase tag. An `mvp` card with no phase tag counts in no phase; `next` warns about it.
 
 ```mermaid
 flowchart TD

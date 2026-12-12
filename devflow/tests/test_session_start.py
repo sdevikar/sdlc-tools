@@ -72,6 +72,26 @@ class SessionStartTest(unittest.TestCase):
         self.assertIn("- line 7\n(more in the file)", digest)
         self.assertNotIn("line 8", digest)
 
+    def test_phase_status_and_untagged_cards(self):
+        self.roadmap()
+        card = ("  - id: {}\n    title: x\n    lane: {}\n    priority: 1\n"
+                "    status: {}\n    tags:\n{}")
+        tags = lambda *t: "".join(f"      - {x}\n" for x in t)
+        self.write("kanban.yaml", "entries:\n" + "".join([
+            card.format("none", "Not Started", "0/8 tasks", tags("mvp", "v1")),
+            card.format("some", "In Progress", "6/8 tasks", tags("mvp", "v1", "v2")),
+            card.format("shipped", "Archived", "archived", tags("mvp", "v1")),
+            card.format("later", "Not Started", "idea", tags("mvp", "v2")),
+            card.format("extra", "Not Started", "idea", tags("nice-to-have")),
+            card.format("bare", "Not Started", "proposal written", ""),
+            card.format("lost", "Not Started", "idea", tags("mvp")),
+        ]))
+        digest = self.digest()
+        self.assertIn("Phases: v1: Core, v2: Polish.\n"
+                      "v1: 1/3 done, 1 in progress (some 6/8 tasks)\n"
+                      "v2: 0/1 done\n"
+                      "Cards with no bin or phase tag: bare, lost.", digest)
+
     def test_handoff_pointer(self):
         self.write("handoffs/handoff_feat-x_20261112-1400.md",
                    "---\nbranch: feat/x\nstatus: in-progress\nsummary: Hook works.\n"

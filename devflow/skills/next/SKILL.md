@@ -28,9 +28,10 @@ If the roadmap is missing, offer `/devflow:roadmap` and stop. A ranking
 needs a finish line.
 
 The current phase is the first phase in the roadmap that has an `mvp` item
-outside the Done and Archived lanes. An `mvp` item with no phase tag counts
-as the first phase. If no phase has such an item, say the roadmap is done.
-Offer `/devflow:roadmap` to add the next phase, and stop.
+outside the Done and Archived lanes. An `mvp` item with no phase tag is in no
+phase. Name it in a warning, and offer `devflow:triage` to tag it. If no phase
+has such an item, say the roadmap is done. Offer `/devflow:roadmap` to add the
+next phase, and stop.
 
 ## Step 2 — Rank
 
@@ -49,9 +50,14 @@ no open item. Never show
 
 ## Step 3 — Report
 
-Keep it to about 5 lines:
+Start with one status line for each roadmap phase. Count each card once, in
+the first roadmap phase among its tags. Done means the Done or Archived lane.
+List the In Progress cards with their board `status`.
 
 ```text
+v1: 0/6 done, 1 in progress (checkout-retry 6/8 tasks)
+v2: 0/2 done
+Warning: no phase tag on <id>. Offer devflow:triage.   (only if any)
 Next: <item>. It moves "<phase line>" of <phase>.
 Why first: <one line>.
 Runner-up: <item>. <one line>.

@@ -2,11 +2,15 @@
 name: answer-with-context
 description: >
   Formats every reply that asks the user to decide, confirm, choose, or answer
-  as a self-contained brief: the ask and the recommendation on top, then the
-  context in short, headed sections in a fixed order. TRIGGER before ANY such
-  reply, and before every AskUserQuestion call: findings that need a verdict,
-  review items, design choices, "should I", "which option", "do you want",
-  "I found", "the issue is", or any question to the user.
+  as a self-contained brief: what the thing is first, then the ask and the
+  recommendation, then the context in short, headed sections in a fixed order.
+  TRIGGER before ANY such reply, and before every AskUserQuestion call:
+  findings that need a verdict, review items, design choices, "should I",
+  "which option", "do you want", "I found", "the issue is", or any question to
+  the user. Also TRIGGER when a status report ends with a decision or a
+  question. Bad: a report that ends "Decision for you: do you want that false
+  match to stay visible?" with no brief. Good: the same report, then a brief
+  with What this is, Ask, and Recommendation.
 ---
 
 ## What this skill does
@@ -15,9 +19,15 @@ The user reads each reply cold. They did not read the files you read, the docs
 you found, or the earlier turns. This skill gives each decision a brief they
 can answer from that reply alone.
 
-The brief has a fixed order and a fixed size. The ask is on top, so the user
-can answer at once. The context follows, under headings, so the user can skim
-it and skip what they know.
+The brief has a fixed order and a fixed size. "What this is" comes first, so the
+user knows the subject before the question. The ask and the recommendation
+follow, so the user can answer at once. The rest of the context follows, under
+headings, so the user can skim it and skip what they know.
+
+A status report that ends with a decision or a question needs a brief too.
+Write the report first. Then add the brief for each decision at the end. A
+Stop hook (`scripts/answer_check.py`) blocks once when the reply asks the user
+to decide and has no **Ask:** and **Recommendation:** lines.
 
 ---
 
@@ -28,10 +38,11 @@ Write one block per decision:
 ```markdown
 ### <the decision, in plain words>
 
+**What this is.** <at most 3 sentences: the component, file, or step, and why it exists>
+
 **Ask:** <what you need from the user, one sentence>
 **Recommendation:** <your pick and why, one sentence>
 
-**What this is.** <at most 3 sentences: the component, file, or step, and why it exists>
 **What happens today.** <at most 3 sentences: one concrete input and its result>
 **Evidence.** <one file:line, log line, or command output>
 
@@ -54,7 +65,7 @@ the most blocking decision first.
 
 ### AskUserQuestion
 
-The dialog can hide the text above it. Put the "What this is" sentence in the
+The dialog can hide the text above it. Put the "What this is" sentence first in the
 question itself. Put each option's cost in its description. List your pick
 first and mark it `(Recommended)`.
 
@@ -79,18 +90,19 @@ Read the reply as someone who never saw this session. If a line makes them ask
 
 ## Example
 
-Unclear:
+Unclear (a status report that ends with a question):
 
-> `retry.py:40` caps `max_attempts` at 3 but `sync_job` sets 10. Change the cap?
+> The scan finished. 12 files matched and 1 match looks false. Do you want that false match to stay visible?
 
-Clear:
+Clear (for a different decision):
 
 > ### The retry limit cuts off the nightly sync job
+>
+> **What this is.** `retry.py` retries failed network calls. A cap stops a caller from retrying without end.
 >
 > **Ask:** Should I raise the retry cap from 3 to 10?
 > **Recommendation:** Raise it. The sync job needs 10 tries, and the other callers already set 3 or fewer.
 >
-> **What this is.** `retry.py` retries failed network calls. A cap stops a caller from retrying without end.
 > **What happens today.** The nightly sync job asks for 10 tries. The cap cuts it to 3, so the job fails on a slow night.
 > **Evidence.** `retry.py:40`: `max_attempts = min(requested, 3)`
 >

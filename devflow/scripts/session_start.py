@@ -3,7 +3,8 @@
 
 Reads SessionStart JSON on stdin. When <git root>/.devflow/ exists, it prints
 hook JSON. `additionalContext` holds references/workflow-map.md, the digest of
-.devflow/ROADMAP.md, and the pointer to the current handoff. With `--band`, it
+.devflow/ROADMAP.md with a status line per phase from the board, and the
+pointer to the current handoff. With `--band`, it
 prints the pointer alone as plain text, for the session band. On any error, it
 prints nothing. It always exits 0.
 """
@@ -22,6 +23,8 @@ MAP = os.path.join(
 )
 DIGEST = ("Goal", "Constraints")
 MAX_LINES = 8
+BINS = {"mvp", "nice-to-have", "out-of-scope"}
+DONE = {"done", "archived"}
 
 
 def sections(path):
@@ -34,6 +37,56 @@ def sections(path):
             elif name and line.strip():
                 found[name].append(line.rstrip())
     return found
+
+
+def cards(path):
+    """Return the board's cards as dicts, each with a `tags` list.
+
+    Reads the block form that the triage skill and the kanban sync write.
+    """
+    found, card, in_tags = [], None, False
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("  - "):
+                card, in_tags = {"tags": []}, False
+                found.append(card)
+                line = "    " + line[4:]
+            if card is None:
+                continue
+            if in_tags and line.startswith("      - "):
+                card["tags"].append(line[8:].strip().strip("'\""))
+            elif line.startswith("    ") and not line.startswith("     "):
+                key, _, value = line.strip().partition(":")
+                in_tags = key == "tags"
+                if not in_tags:
+                    card[key] = value.strip().strip("'\"")
+    return found
+
+
+def progress(root, tags):
+    """Return one status line per phase tag, then the cards that need triage."""
+    path = os.path.join(root, os.environ.get("KANBAN_BOARD") or ".devflow/kanban.yaml")
+    if not os.path.isfile(path):
+        return []
+    found = cards(path)
+    # A card counts once, in the first roadmap phase among its tags.
+    phase = {id(c): next((t for t in tags if t in c["tags"]), None) for c in found}
+    lines = []
+    for tag in tags:
+        mine = [c for c in found if phase[id(c)] == tag]
+        done = sum(c.get("lane", "").lower() in DONE for c in mine)
+        busy = [f"{c['id']} {c.get('status', '')}".strip()
+                for c in mine if c.get("lane") == "In Progress"]
+        line = f"{tag}: {done}/{len(mine)} done"
+        if busy:
+            line += f", {len(busy)} in progress ({', '.join(busy)})"
+        lines.append(line)
+    untagged = [c["id"] for c in found
+                if not BINS & set(c["tags"]) or ("mvp" in c["tags"] and not phase[id(c)])]
+    if untagged:
+        lines.append(f"Cards with no bin or phase tag: {', '.join(untagged)}. "
+                     "Offer devflow:triage for each, and write the tags to the existing card.")
+    return lines
 
 
 def digest(root):
@@ -51,6 +104,7 @@ def digest(root):
     phases = [l[4:].strip() for l in found.get("Phases", []) if l.startswith("### ")]
     if phases:
         lines += ["", f"Phases: {', '.join(phases)}."]
+    lines += progress(root, [p.split(":")[0].strip() for p in phases])
     return "\n".join(lines)
 
 

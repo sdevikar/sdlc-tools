@@ -28,6 +28,12 @@
             "command": "python3",
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/checkpoint.py"],
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/answer_check.py"],
+            "timeout": 5
           }
         ]
       }
