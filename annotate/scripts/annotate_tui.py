@@ -35,22 +35,40 @@ class NoteRow(Horizontal):
         event.stop()
         self.app.notes.remove(self.note)
         self.remove()
+        self.app._autosave()
 
 
 class AnnotateApp(App):
     CSS = """
     #plan { width: 3fr; }
-    #side { width: 1fr; min-width: 32; border-left: solid $panel; padding: 0 1; }
+    #side {
+        width: 1fr; min-width: 32;
+        border-left: thick $accent;
+        background: $surface;
+        padding: 0 1;
+    }
+    #filename { text-style: bold; color: $accent; margin-bottom: 1; }
     #hint { color: $text-muted; margin-bottom: 1; }
     #notes { height: 1fr; }
-    .note { height: auto; margin-bottom: 1; }
+    .note {
+        height: auto; margin-bottom: 1;
+        border: round $panel;
+        padding: 0 1;
+    }
     .note Static { width: 1fr; }
     #draft { display: none; height: auto; }
-    #draft.open { display: block; }
-    #draft-quote { color: $text-muted; }
+    #draft.open {
+        display: block;
+        border: round $warning;
+        padding: 0 1;
+        margin-bottom: 1;
+    }
+    #draft-quote { color: $warning; margin-bottom: 1; }
+    #done { dock: bottom; margin-top: 1; }
     """
     BINDINGS = [
         Binding("n", "note", "Note on selection"),
+        Binding("c", "copy", "Copy selection"),
         Binding("ctrl+d", "done", "Done", priority=True),
         Binding("escape", "cancel", "Cancel", priority=True),
         Binding("q", "cancel", "Cancel", show=False),
@@ -67,8 +85,8 @@ class AnnotateApp(App):
         with Horizontal():
             yield MarkdownViewer(self.plan.read_text(), id="plan", show_table_of_contents=False)
             with Vertical(id="side"):
-                yield Label(str(self.plan.name), markup=False)
-                yield Label("Select text with the mouse, then press n.", id="hint")
+                yield Label(str(self.plan.name), markup=False, id="filename")
+                yield Label("Select text · n = note · c = copy · Ctrl+D = done", id="hint")
                 with Vertical(id="draft"):
                     yield Static(id="draft-quote", markup=False)
                     yield Input(placeholder="Type the note, Enter adds it", id="draft-text")
@@ -80,6 +98,9 @@ class AnnotateApp(App):
         self.title = f"annotate {self.plan.name}"
         self.query_one("#plan").focus()
 
+    def _autosave(self) -> None:
+        self.out.write_text(json.dumps(self.notes))
+
     def action_note(self) -> None:
         quote = (self.screen.get_selected_text() or "").strip()
         self.draft_quote = quote or None
@@ -87,12 +108,19 @@ class AnnotateApp(App):
         self.query_one("#draft").add_class("open")
         self.query_one("#draft-text", Input).focus()
 
+    def action_copy(self) -> None:
+        text = (self.screen.get_selected_text() or "").strip()
+        if text:
+            self.copy_to_clipboard(text)
+            self.notify("Copied to clipboard")
+
     def on_input_submitted(self, event: Input.Submitted) -> None:
         text = event.value.strip()
         if text:
             note = {"text": text} if self.draft_quote is None else {"quote": self.draft_quote, "text": text}
             self.notes.append(note)
             self.query_one("#notes", VerticalScroll).mount(NoteRow(note))
+            self._autosave()
         self.close_draft()
 
     def close_draft(self) -> None:
@@ -105,7 +133,7 @@ class AnnotateApp(App):
             self.action_done()
 
     def action_done(self) -> None:
-        self.out.write_text(json.dumps(self.notes))
+        self._autosave()
         self.exit()
 
     def action_cancel(self) -> None:
@@ -113,6 +141,7 @@ class AnnotateApp(App):
         if self.query_one("#draft").has_class("open"):
             self.close_draft()
         else:
+            self.out.unlink(missing_ok=True)
             self.exit()
 
 
